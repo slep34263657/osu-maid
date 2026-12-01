@@ -101,7 +101,6 @@
 
   // the difficulty under the pointer in the picker (null when it is the selected one)
   let hoverId = null;
-  let selNow = '';
   function hovered(sel) {
     if (!sel || !hoverId || !OMP.settings().hoverStats || String(sel.id) === hoverId) return null;
     try {
@@ -113,79 +112,42 @@
   OMP.selectedMap = () => current();
 
   // ---- put values in and take them out again ----
-  function swap(el, text, on, attr) {
+  // the site only rewrites what it thinks changed, so its text and styles are left alone and ours sit on top
+  function swap(el, text, on, title) {
     if (!el) return;
-    const get = () => (attr ? el.getAttribute(attr) : el.textContent);
-    const put = (v) => {
-      if (get() === v) return;
-      if (attr) { el.setAttribute(attr, v); return; }
-      const tn = [...el.childNodes].find((n) => n.nodeType === 3); // the site's own text node, so its next update still lands
-      if (tn) tn.data = v; else el.textContent = v;
-    };
-    const k = attr ? 'ompTitle' : 'ompText';
-    const shown = el.dataset[`${k}Shown`];
-    if (shown !== undefined && get() !== shown) delete el.dataset[`${k}Orig`];
-    if (on) {
-      if (el.dataset[`${k}Orig`] === undefined) { el.dataset[`${k}Orig`] = get(); el.dataset[`${k}Sel`] = selNow; }
-      el.dataset[`${k}Shown`] = text;
-      put(text);
-    } else if (el.dataset[`${k}Orig`] !== undefined) {
-      if (get() === shown && el.dataset[`${k}Sel`] === selNow) put(el.dataset[`${k}Orig`]); // another difficulty got selected meanwhile: the site's text is already the right one
-      delete el.dataset[`${k}Orig`];
-      delete el.dataset[`${k}Shown`];
-      delete el.dataset[`${k}Sel`];
+    let alt = el.nextElementSibling;
+    if (alt && !alt.classList.contains('omp-alt')) alt = null;
+    if (!on) { if (alt) alt.remove(); el.classList.remove('omp-hide'); return; }
+    if (!alt) {
+      alt = document.createElement(el.tagName);
+      alt.className = `${el.getAttribute('class') || ''} omp-alt`;
+      alt.classList.remove('omp-hide');
+      el.after(alt);
     }
+    if (alt.textContent !== text) alt.textContent = text;
+    if (title && alt.title !== title) alt.title = title;
+    el.classList.add('omp-hide');
   }
 
-  function tint(el, rating, on, varName, text) {
+  // overrides one of the site's variables through a class (see content.css)
+  function paint(el, cls, name, value, on) {
     if (!el) return;
-    const style = () => el.getAttribute('style') || '';
-    if (el.dataset.ompStyleShown !== undefined && style() !== el.dataset.ompStyleShown) delete el.dataset.ompStyle;
-    if (on && rating != null) {
-      if (el.dataset.ompStyle === undefined) { el.dataset.ompStyle = style(); el.dataset.ompStyleSel = selNow; }
-      el.style.setProperty(varName, OMP.starColour(rating));
-      if (text) el.style.color = OMP.starText(rating);
-      el.dataset.ompStyleShown = style();
-    } else if (el.dataset.ompStyle !== undefined) {
-      if (style() === el.dataset.ompStyleShown && el.dataset.ompStyleSel === selNow) { if (el.dataset.ompStyle) el.setAttribute('style', el.dataset.ompStyle); else el.removeAttribute('style'); }
-      delete el.dataset.ompStyle;
-      delete el.dataset.ompStyleShown;
-      delete el.dataset.ompStyleSel;
-    }
+    el.classList.toggle(cls, on);
+    if (on) el.style.setProperty(name, value);
+    else el.style.removeProperty(name);
   }
 
-  // a custom property on `el` (the site writes the success bar this way), put back only if nobody changed it meanwhile
-  function setVar(el, name, value, on) {
-    if (!el) return;
-    if (on) {
-      if (el.dataset.ompVar === undefined) { el.dataset.ompVar = el.style.getPropertyValue(name); el.dataset.ompVarSel = selNow; }
-      el.style.setProperty(name, value);
-      el.dataset.ompVarShown = el.style.getPropertyValue(name);
-    } else if (el.dataset.ompVar !== undefined) {
-      if (el.style.getPropertyValue(name) === el.dataset.ompVarShown && el.dataset.ompVarSel === selNow) { if (el.dataset.ompVar) el.style.setProperty(name, el.dataset.ompVar); else el.style.removeProperty(name); }
-      delete el.dataset.ompVar;
-      delete el.dataset.ompVarShown;
-      delete el.dataset.ompVarSel;
-    }
+  function tint(el, rating, on, cls, text) {
+    const has = on && rating != null;
+    paint(el, cls, '--omp-tint', has ? OMP.starColour(rating) : '', has);
+    if (text) paint(el, 'omp-tint-text', '--omp-tint-text', has ? OMP.starText(rating) : '', has);
   }
 
-  function fill(el, value, on) {
-    const f = el && el.querySelector('.bar__fill');
-    if (!f) return;
-    if (on) {
-      if (f.dataset.ompW === undefined) f.dataset.ompW = f.style.width;
-      f.style.width = `${Math.min(100, Math.max(0, value * 10))}%`;
-    } else if (f.dataset.ompW !== undefined) { f.style.width = f.dataset.ompW; delete f.dataset.ompW; }
-  }
+  const fill = (bar, percent, on) => paint(bar, 'omp-tint-fill', '--omp-fill', `${Math.min(100, Math.max(0, percent))}%`, on);
 
   function restoreAll() {
-    document.querySelectorAll('[data-omp-var]').forEach((e) => setVar(e, '--fill', '', false));
-    document.querySelectorAll('.omp-sr-alt').forEach((e) => e.remove());
-    document.querySelectorAll('.omp-hide').forEach((e) => e.classList.remove('omp-hide'));
-    document.querySelectorAll('[data-omp-text-orig]').forEach((e) => swap(e, '', false));
-    document.querySelectorAll('[data-omp-title-orig]').forEach((e) => swap(e, '', false, 'title'));
-    document.querySelectorAll('[data-omp-style]').forEach((e) => tint(e, null, false));
-    document.querySelectorAll('[data-omp-w]').forEach((e) => fill(e.parentElement, 0, false));
+    document.querySelectorAll('.omp-alt').forEach((e) => { if (e.previousElementSibling) e.previousElementSibling.classList.remove('omp-hide'); e.remove(); });
+    ['omp-tint-fill', 'omp-tint-diff', 'omp-tint-bg', 'omp-tint-text'].forEach((c) => document.querySelectorAll(`.${c}`).forEach((e) => e.classList.remove(c)));
     document.querySelectorAll('.omp-pp-row').forEach((e) => e.remove());
   }
 
@@ -200,7 +162,6 @@
     if (on) meta();
     decorateListing(on, i);
     const sel = current();
-    selNow = sel ? String(sel.id) : '';
     const hov = hovered(sel);
     const b = hov || sel;
     const preview = !!hov;
@@ -219,11 +180,9 @@
     const root = document.querySelector('.beatmapset-stats');
     if (root) {
       root.querySelectorAll('.beatmap-basic-stats__entry').forEach((e) => {
-        const t = e.dataset.ompTitleOrig || e.getAttribute('title') || '';
-        if (/^Length/.test(t)) {
-          swap(e.querySelector('span'), mmss(b.total_length / v.rate), active);
-          swap(e, `Length (Drain length: ${mmss(b.hit_length / v.rate)})`, active, 'title');
-        } else if (t === 'BPM') swap(e.querySelector('span'), String(Math.round(b.bpm * v.rate)), active);
+        const t = e.getAttribute('title') || '';
+        if (/^Length/.test(t)) swap(e.querySelector('span'), mmss(b.total_length / v.rate), active, `Length (Drain length: ${mmss(b.hit_length / v.rate)})`);
+        else if (t === 'BPM') swap(e.querySelector('span'), String(Math.round(b.bpm * v.rate * 100) / 100), active);
         else if (t === 'Circle Count') swap(e.querySelector('span'), count(b.count_circles), preview);
         else if (t === 'Slider Count') swap(e.querySelector('span'), count(b.count_sliders), preview);
       });
@@ -232,12 +191,12 @@
         const label = (r.querySelector('th') || {}).textContent;
         const value = r.querySelector('.beatmap-stats-table__value');
         const bar = r.querySelector('.bar');
-        const set = (x) => { if (x != null) { swap(value, num1(x), active); if (!/Key/.test(label)) fill(bar, x, active); } };
+        const set = (x) => { if (x != null) { swap(value, num1(x), active); if (!/Key/.test(label)) fill(bar, x * 10, active); } };
         if (label === 'Circle Size' || label === 'Key Count') set(pick('cs'));
         else if (label === 'HP Drain') set(pick('drain'));
         else if (label === 'Accuracy') set(pick('od'));
         else if (label === 'Approach Rate') set(pick('ar'));
-        else if (label === 'Star Rating') { starRow = r; swap(value, have ? st.toFixed(2) : '', have); fill(bar, have ? st : 0, have); }
+        else if (label === 'Star Rating') { starRow = r; swap(value, have ? st.toFixed(2) : '', have); fill(bar, have ? st * 10 : 0, have); }
       });
       // the SS pp line, right under the star rating; it is there before the number arrives, so nothing moves when it does
       let row = root.querySelector('.omp-pp-row');
@@ -260,26 +219,16 @@
     if (sr) {
       const play = b.playcount || 0;
       const pass = b.passcount || 0;
-      // the site's text is several text nodes, so it is hidden and replaced instead of edited
-      const cnt = sr.querySelector('.beatmap-success-rate__count-text');
-      let alt = sr.querySelector('.omp-sr-alt');
-      if (preview && play > 0 && cnt) {
-        if (!alt) { alt = document.createElement('div'); alt.className = 'beatmap-success-rate__count-text omp-sr-alt'; cnt.after(alt); }
-        const msg = `${(pass / play * 100).toFixed(1)}% (${count(pass)} of ${count(play)} plays)`;
-        if (alt.textContent !== msg) alt.textContent = msg;
-        cnt.classList.add('omp-hide');
-      } else {
-        if (alt) alt.remove();
-        if (cnt) cnt.classList.remove('omp-hide');
-      }
-      setVar(sr.querySelector('.bar--beatmap-success-rate'), '--fill', `${play ? pass / play * 100 : 0}%`, preview && play > 0);
+      const shown = preview && play > 0;
+      swap(sr.querySelector('.beatmap-success-rate__count-text:not(.omp-alt)'), shown ? `${(pass / play * 100).toFixed(1)}% (${count(pass)} of ${count(play)} plays)` : '', shown);
+      fill(sr.querySelector('.bar--beatmap-success-rate'), shown ? pass / play * 100 : 0, shown);
     }
     // the site's header badge and name follow the hovered difficulty too, so the badge gets that map's stars
     const badge = document.querySelector('.beatmapset-header__diff-name .difficulty-badge__rating');
     if (badge) {
       const haveB = on && v.std && st !== undefined;
       swap(badge, haveB ? st.toFixed(2) : '', haveB);
-      tint(badge.closest('.difficulty-badge'), haveB ? st : null, haveB, '--bg', true);
+      tint(badge.closest('.difficulty-badge'), haveB ? st : null, haveB, 'omp-tint-bg', true);
     }
     decoratePicker(on, i);
   }
@@ -289,7 +238,7 @@
       const id = idOf(a.getAttribute('href'));
       if (on && id) load('s', Number(id));
       const st = id ? starsOf(id, i) : undefined;
-      tint(a.querySelector('.beatmap-icon'), on && st !== undefined ? st : null, on && st !== undefined, '--diff');
+      tint(a.querySelector('.beatmap-icon'), on && st !== undefined ? st : null, on && st !== undefined, 'omp-tint-diff');
     });
   }
 
@@ -300,7 +249,7 @@
       const st = id ? starsOf(id, i) : undefined;
       const has = on && st !== undefined;
       swap(a.querySelector('.difficulty-badge__rating'), has ? st.toFixed(2) : '', has);
-      tint(a.querySelector('.difficulty-badge'), has ? st : null, has, '--bg', true);
+      tint(a.querySelector('.difficulty-badge'), has ? st : null, has, 'omp-tint-bg', true);
     });
     document.querySelectorAll('.beatmapset-panel').forEach((card) => {
       const id = Number(idOf((card.querySelector('.beatmapset-panel__main-link') || {}).href));
@@ -329,7 +278,7 @@
         if (!m) return;
         if (on && mode === 'osu') load('s', m.id);
         const st = mode === 'osu' ? starsOf(m.id, i) : undefined;
-        tint(el, on && st !== undefined ? st : null, on && st !== undefined, '--bg');
+        tint(el, on && st !== undefined ? st : null, on && st !== undefined, 'omp-tint-bg');
       });
     });
   }

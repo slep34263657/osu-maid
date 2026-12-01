@@ -1,9 +1,10 @@
-// Beatmap listing: BPM, length, outlines, other title and artist, remembered mode.
+// Listing and profile beatmap cards, and the remembered listing mode.
 (() => {
   'use strict';
 
   const html = document.documentElement;
   const isListing = () => /^\/beatmapsets\/?$/.test(location.pathname);
+  const isProfile = () => /^\/users\/[^/]+(\/(osu|taiko|fruits|mania))?\/?$/.test(location.pathname);
   const sets = new Map();
   let seededFor = null;
   let queued = false;
@@ -19,7 +20,7 @@
     seededFor = location.search;
     fetch(`/beatmapsets/search${location.search}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
       .then((r) => r.json())
-      .then((j) => { OMP.emitSearch((j.beatmapsets || []).map((s) => ({ id: s.id, bpm: s.bpm, length: Math.max(0, ...(s.beatmaps || []).map((b) => b.total_length || 0)), title: s.title, original: s.title_unicode, artist: s.artist, artistOriginal: s.artist_unicode, maps: (s.beatmaps || []).map((b) => ({ id: b.id, mode: b.mode, r: b.difficulty_rating })) }))); })
+      .then(OMP.readSets)
       .catch(() => { /* the cards just stay as they are */ });
   }
 
@@ -101,7 +102,7 @@
     html.classList.toggle('omp-list-titles', !!c.listTitles);
     html.classList.toggle('omp-nobpm', !c.listBpm);
     html.classList.toggle('omp-nobpmicon', !c.listBpmIcon);
-    if (!isListing()) return;
+    if (!isListing() && !isProfile()) return;
 
     let missing = false;
     document.querySelectorAll('.beatmapset-panel').forEach((card) => {
@@ -119,12 +120,14 @@
       if ((c.listBpm || c.listLength) && (!meta || meta.bpm == null)) missing = true;
       const rate = OMP.rate();
       const mods = OMP.combo() ? ` (${OMP.combo()})` : '';
-      const bpm = c.listBpm && meta && meta.bpm != null ? (rate === 1 ? fmtBpm(meta.bpm) : String(Math.round(meta.bpm * rate))) : '';
+      const speed = (v) => (rate === 1 ? fmtBpm(v) : String(Math.round(v * rate)));
+      // one number, or lowest to highest when the difficulties differ
+      const bpm = c.listBpm && meta && meta.bpm != null ? [...new Set([speed(meta.bpm), speed(meta.bpmMax)])].join('-') : '';
       putStat(row, 'bpm', 'fas fa-music', bpm && `${bpm} BPM`, `BPM: ${bpm}${mods}`);
       const length = c.listLength && meta && meta.length ? fmtLength(Math.round(meta.length / rate)) : '';
       putStat(row, 'length', 'far fa-clock', length, `Length: ${length}${mods}`);
     });
-    if (missing && seededFor !== location.search) seed();
+    if (missing && isListing() && seededFor !== location.search) seed();
   }
 
   function schedule() {
