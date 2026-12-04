@@ -21,6 +21,8 @@ globalThis.OMP_CONFIG = {
     lazerboard: true,
     lbSide: false,
     lbStars: false,
+    homePlayed: true,
+    homeList: 'popular',
     scoreRank: true,
     black: false,
     accountSearch: true,

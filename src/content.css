@@ -854,3 +854,12 @@ html.omp-on .beatmapset-stats__rating-values span:last-child { color: #a5cf1a; }
 /* contact line at the bottom of the settings menu */
 #omp-menu .omp-mcontact { margin: 1em 0 .2em; padding-top: .7em; border-top: 1px solid var(--border); font-size: .85em; color: var(--hint); }
 #omp-menu .omp-mcontact a { color: var(--omp-accent, var(--text)); text-decoration: underline; text-underline-offset: 2px; }
+
+/* home page: the switch on Popular Beatmaps */
+.js-popular-beatmapsets .user-home__beatmap-list-header { flex-wrap: wrap; }
+.omp-pop-seg { display: inline-flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 6px; background: hsl(var(--hsl-b5)); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.omp-pop-seg button { padding: 3px 8px; border: 0; border-radius: 4px; background: none; color: hsl(var(--hsl-c2)); cursor: pointer; }
+.omp-pop-seg button[aria-pressed="true"] { background: hsl(var(--hsl-b2)); color: #fff; font-weight: 600; }
+.omp-played .js-popular-beatmapsets-panel, .omp-played .user-home__beatmap-list-header .game-mode { display: none !important; }
+.omp-played-note { margin: 0; color: hsl(var(--hsl-f1)); }
+.omp-played-sub { justify-self: end; margin: -8px 0 -6px; font-size: 10px; color: hsl(var(--hsl-f1)); }
