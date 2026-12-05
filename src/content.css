@@ -50,6 +50,9 @@ html.omp-theme .header-v4__bg { filter: grayscale(1) brightness(.5); }
   html.omp-theme .nav2-header .osu-page { max-width: none !important; width: auto !important; margin: 0 !important; }
 
   html.omp-theme .nav2-header .sticky-header .osu-page { max-width: var(--page-width, 1200px) !important; width: 100% !important; margin: 0 auto !important; }
+  /* the pinned beatmap search sits inside the shrunken nav: undo that so it keeps the site's own size */
+  html.omp-theme .nav2-header .sticky-header:has(.beatmapsets-search--sticky) { zoom: calc(1 / var(--omp-nz)); top: 100% !important; }
+  html.omp-theme .nav2-header .sticky-header:has(.beatmapsets-search--sticky) .osu-page { max-width: 1000px !important; }
   html.omp-theme .nav2 { justify-content: space-between; padding: 0 20px !important; }
 
   html.omp-theme .nav2__colgroup--icons { zoom: 1.3; }
