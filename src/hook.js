@@ -38,6 +38,6 @@
       return promise;
     };
   } catch (e) {
-    console.error('[osu! minimal] could not watch beatmap searches', e);
+    console.error('[osu! maid] could not watch beatmap searches', e);
   }
 })();

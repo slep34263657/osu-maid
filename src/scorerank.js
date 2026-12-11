@@ -55,7 +55,10 @@
     if (mine) mine.remove();
 
     OMP.scoreRank(user, mode).then((r) => {
-      if (!r || panel.querySelector('.custom-score-rank')) return;
+      if (!r || !OMP.settings().scoreRank || !panel.isConnected || panel.querySelector('.custom-score-rank')) return;
+      const nowUser = (location.pathname.match(/^\/users\/([^/]+)/) || [])[1];
+      const nowActive = document.querySelector('.game-mode-link--active');
+      if (nowUser !== user || !nowActive || MODES[nowActive.getAttribute('data-mode')] !== mode) return;
       const item = document.createElement('div');
       item.className = `value-display ${short ? 'value-display--rank' : 'value-display--rank-small'} custom-score-rank`;
       item.dataset.for = tag;
@@ -67,7 +70,7 @@
     });
   }
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

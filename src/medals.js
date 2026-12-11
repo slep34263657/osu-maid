@@ -59,7 +59,7 @@
   }
 
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-  new MutationObserver(schedule).observe(html, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   window.addEventListener('resize', () => document.querySelectorAll('.omp-medal-switch').forEach((t) => place(t, t.parentElement)));
   OMP.onSettings(schedule);
   schedule();

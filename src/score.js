@@ -68,7 +68,7 @@
 
   async function makeImage(s, f) {
     const bs = s.beatmapset, bm = s.beatmap, u = s.user || {};
-    const [art, avatar] = await Promise.all([loadImage(bs.covers['cover@2x'] || bs.covers.cover), loadImage(u.avatar_url)]);
+    const [art, avatar] = await Promise.all([loadImage(bs.covers && (bs.covers['cover@2x'] || bs.covers.cover)), loadImage(u.avatar_url)]);
     const canvas = document.createElement('canvas');
     canvas.width = SIZE.w;
     canvas.height = SIZE.h;
@@ -91,8 +91,8 @@
     ctx.fillText(fitText(ctx, bs.artist, SIZE.w - PAD * 2), PAD, 134);
     ctx.fillStyle = '#e8e8ea';
     font(28, 600);
-    const diff = `${bm.version}`;
-    ctx.fillText(fitText(ctx, diff, 620), PAD, 182);
+    const diff = fitText(ctx, `${bm.version}`, 620);
+    ctx.fillText(diff, PAD, 182);
     const dw = ctx.measureText(diff).width;
     ctx.fillStyle = starColour(bm.difficulty_rating);
     ctx.beginPath(); ctx.arc(PAD + dw + 26, 172, 8, 0, Math.PI * 2); ctx.fill();
@@ -176,31 +176,6 @@
     return canvas;
   }
 
-  async function saveImage(s, f, button) {
-    const label = button.textContent;
-    button.disabled = true;
-    button.textContent = 'Saving…';
-    try {
-      const canvas = await makeImage(s, f);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('could not encode the image');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${s.user.username} - ${s.beatmapset.title} [${s.beatmap.version}].png`.replace(/[\\/:*?"<>|]/g, '_');
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      OMP.toast('Saved the score image');
-    } catch (e) {
-      console.error('[osu! minimal] score image', e);
-      OMP.toast('Could not save the image');
-    } finally {
-      button.disabled = false;
-      button.textContent = label;
-    }
-  }
-
   const RANK_CLASS = { SS: 'X', X: 'X', S: 'S', A: 'A', B: 'B', C: 'C', D: 'D' };
   const SILVER_MODS = '.score-player__mods .mod__icon--HD, .score-player__mods .mod__icon--FL, .score-player__mods .mod__icon--FI';
 
@@ -267,14 +242,14 @@
       if (!blob) throw new Error('could not encode the image');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `${s.user.username} - ${s.beatmapset.title} [${s.beatmap.version}].png`.replace(/[\\/:*?"<>|]/g, '_');
+      a.download = `${(s.user && s.user.username) || 'unknown'} - ${s.beatmapset.title} [${s.beatmap.version}].png`.replace(/[\\/:*?"<>|]/g, '_');
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       OMP.toast('Saved the score image');
     } catch (e) {
-      console.error('[osu! minimal] score image', e);
+      console.error('[osu! maid] score image', e);
       OMP.toast('Could not save the image');
     } finally {
       button.disabled = false;
@@ -337,8 +312,8 @@
     if (c.scoreLayout) { grade(); playedLine(); tagStats(); } else removeLayoutBits();
     buttons(c.scoreImage);
   }
-  const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } }); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

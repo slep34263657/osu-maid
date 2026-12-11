@@ -98,23 +98,7 @@
 
       OMP.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       OMP.num = (n) => (n == null ? '-' : Number(n).toLocaleString('en-US'));
-      OMP.dur = (s) => {
-        const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-        return d ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
-      };
-      OMP.ago = (iso) => {
-        const s = (Date.now() - new Date(iso).getTime()) / 1000;
-        for (const [n, l] of [[31536000, 'y'], [2592000, 'mo'], [86400, 'd'], [3600, 'h'], [60, 'm']]) {
-          if (s >= n) return `${Math.floor(s / n)}${l} ago`;
-        }
-        return 'now';
-      };
       OMP.fmtDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-      OMP.flag = (code) => {
-        if (!/^[A-Za-z]{2}$/.test(code || '')) return '';
-        const name = [...code.toUpperCase()].map((c) => (0x1f1e6 + c.charCodeAt(0) - 65).toString(16)).join('-');
-        return `<img class="omp-flag" src="/assets/images/flags/${name}.svg" alt="${esc(code)}" title="${esc(code)}" loading="lazy">`;
-      };
       OMP.gradeLabel = (r) => ({ X: 'SS', XH: 'SS', SH: 'S' }[r] || r);
 
       const scale = (stops) => (r) => {
@@ -143,27 +127,21 @@
         mania: [['max', 'perfect'], ['300', 'great'], ['200', 'good'], ['100', 'ok'], ['50', 'meh'], ['miss', 'miss']],
       };
 
-      OMP.clean = (markup) => {
-        const t = document.createElement('template');
-        t.innerHTML = markup;
-        t.content.querySelectorAll('script,style,iframe,object,embed,link,meta').forEach((n) => n.remove());
-        t.content.querySelectorAll('*').forEach((n) => {
-          for (const a of [...n.attributes]) {
-            if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
-          }
-        });
-        return t.innerHTML;
-      };
-
-      OMP.getJSON = async (url) => {
-        const r = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-        if (!r.ok) throw new Error(r.status);
-        return r.json();
-      };
-
       const searchHandlers = [];
       OMP.onSearch = (fn) => { searchHandlers.push(fn); };
-      OMP.emitSearch = (sets) => searchHandlers.forEach((fn) => { try { fn(sets); } catch (e) { console.error('[osu! minimal]', e); } });
+      OMP.emitSearch = (sets) => searchHandlers.forEach((fn) => { try { fn(sets); } catch (e) { console.error('[osu! maid]', e); } });
+
+      const domHandlers = [];
+      let domQueued = false;
+      OMP.onDom = (fn) => { domHandlers.push(fn); };
+      const flushDom = () => {
+        if (domQueued) return;
+        domQueued = true;
+        queueMicrotask(() => {
+          domQueued = false;
+          for (const fn of domHandlers) { try { fn(); } catch (e) { console.error('[osu! maid]', e); } }
+        });
+      };
 
       OMP.toast = (text) => {
         document.getElementById('omp-toast')?.remove();
@@ -173,7 +151,6 @@
         document.documentElement.append(t);
         setTimeout(() => t.remove(), 4500);
       };
-      OMP.fail = (box, msg = 'Unavailable') => { box.innerHTML = `<div class="omp-empty">${msg}</div>`; };
 
       const CFG = globalThis.OMP_CONFIG;
       const KEY = CFG.storageKey;
@@ -294,7 +271,7 @@
         applyScale(settings.scale);
         applyTheme();
         if (!prev || prev.enabled !== settings.enabled || prev.modView !== settings.modView || prev.modCombo !== settings.modCombo) renderTools();
-        listeners.forEach((fn) => { try { fn(settings); } catch (e) { console.error('[osu! minimal]', e); } });
+        listeners.forEach((fn) => { try { fn(settings); } catch (e) { console.error('[osu! maid]', e); } });
       }
 
       const persist = () => store.set(settings);
@@ -451,6 +428,7 @@
       function closeMenu() { if (menuEl) menuEl.hidden = true; setGear(false); }
       function onGear(e) {
         e.stopPropagation();
+        document.getElementById('omp-combos')?.remove();
         const m = ensureMenu();
         if (!m.hidden) { closeMenu(); return; }
         buildMenu();
@@ -463,6 +441,7 @@
 
       function openCombos(e) {
         e.stopPropagation();
+        closeMenu();
         const old = document.getElementById('omp-combos');
         if (old) { old.remove(); return; }
         const box = document.createElement('div');
@@ -509,12 +488,21 @@
         applyTheme();
         watchStorage();
         const ensure = () => {
-          if ((document.querySelector('.nav2-header .nav2') || /^\/docs/.test(location.pathname)) && !document.getElementById('omp-tools')) renderTools();
-          const nav = document.querySelector('.nav2-header');
-          if (nav && nav !== navEl) syncNav();
+          const nav = document.querySelector('.nav2-header .nav2');
+          const floating = !nav && /^\/docs/.test(location.pathname);
+          const existing = document.getElementById('omp-tools');
+          if (nav || floating) {
+            const wrongPlace = existing && (floating ? !existing.classList.contains('omp-tools-fixed') : existing.parentElement !== nav);
+            if (!existing || wrongPlace) renderTools();
+          } else if (existing) {
+            existing.remove();
+          }
+          const header = document.querySelector('.nav2-header');
+          if (header && header !== navEl) syncNav();
         };
-        document.addEventListener('DOMContentLoaded', ensure);
-        new MutationObserver(ensure).observe(html, { childList: true, subtree: true });
+        OMP.onDom(ensure);
+        document.addEventListener('DOMContentLoaded', flushDom);
+        new MutationObserver(flushDom).observe(html, { childList: true, subtree: true });
         ensure();
       };
     })();
@@ -560,7 +548,7 @@
           return promise;
         };
       } catch (e) {
-        console.error('[osu! minimal] could not watch beatmap searches', e);
+        console.error('[osu! maid] could not watch beatmap searches', e);
       }
     })();
 
@@ -663,7 +651,10 @@
         if (mine) mine.remove();
     
         OMP.scoreRank(user, mode).then((r) => {
-          if (!r || panel.querySelector('.custom-score-rank')) return;
+          if (!r || !OMP.settings().scoreRank || !panel.isConnected || panel.querySelector('.custom-score-rank')) return;
+          const nowUser = (location.pathname.match(/^\/users\/([^/]+)/) || [])[1];
+          const nowActive = document.querySelector('.game-mode-link--active');
+          if (nowUser !== user || !nowActive || MODES[nowActive.getAttribute('data-mode')] !== mode) return;
           const item = document.createElement('div');
           item.className = `value-display ${short ? 'value-display--rank' : 'value-display--rank-small'} custom-score-rank`;
           item.dataset.for = tag;
@@ -675,7 +666,7 @@
         });
       }
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -784,21 +775,24 @@
       window.addEventListener('resize', place);
     
       let queued = false;
+      const clear = () => document.querySelectorAll('.omp-site-lb').forEach((e) => e.remove());
       function decorate() {
         queued = false;
-        if (!OMP.settings().lazerboard) { document.querySelectorAll('.omp-site-lb').forEach((e) => e.remove()); return; }
+        if (!OMP.settings().lazerboard) { clear(); return; }
         const bar = document.querySelector('.profile-detail-bar');
         const active = document.querySelector('.game-mode-link--active');
-        if (!bar || !active || !/^\/users\//.test(location.pathname)) return;
+        if (!bar || !active || !/^\/users\//.test(location.pathname)) { clear(); return; }
         const mode = MODES[active.getAttribute('data-mode')];
         const user = OMP.siteUserId();
-        if (!user || mode === undefined) return;
+        if (!user || mode === undefined) { clear(); return; }
         const tag = `${user}:${mode}`;
         const mine = document.querySelector('.omp-site-lb');
         if (mine && mine.dataset.for === tag) { place(); return; }
         if (mine) mine.remove();
         OMP.lazerboard(user, mode).then((data) => {
-          if (!data || document.querySelector('.omp-site-lb')) return;
+          if (!data || !OMP.settings().lazerboard || !bar.isConnected || document.querySelector('.omp-site-lb')) return;
+          const nowActive = document.querySelector('.game-mode-link--active');
+          if (!nowActive || MODES[nowActive.getAttribute('data-mode')] !== mode || OMP.siteUserId() !== user) return;
           const box = document.createElement('div');
           box.className = 'omp-site-lb';
           box.dataset.for = tag;
@@ -808,7 +802,7 @@
         });
       }
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -831,7 +825,7 @@
       }
     
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       schedule();
     })();
 
@@ -1015,8 +1009,8 @@
         if (active) downloads(c.compactDl); else html.classList.remove('omp-compact-dl');
       }
     
-      const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } }); } };
-      new MutationObserver(schedule).observe(html, { childList: true, subtree: true });
+      const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -1092,7 +1086,7 @@
     
       async function makeImage(s, f) {
         const bs = s.beatmapset, bm = s.beatmap, u = s.user || {};
-        const [art, avatar] = await Promise.all([loadImage(bs.covers['cover@2x'] || bs.covers.cover), loadImage(u.avatar_url)]);
+        const [art, avatar] = await Promise.all([loadImage(bs.covers && (bs.covers['cover@2x'] || bs.covers.cover)), loadImage(u.avatar_url)]);
         const canvas = document.createElement('canvas');
         canvas.width = SIZE.w;
         canvas.height = SIZE.h;
@@ -1115,8 +1109,8 @@
         ctx.fillText(fitText(ctx, bs.artist, SIZE.w - PAD * 2), PAD, 134);
         ctx.fillStyle = '#e8e8ea';
         font(28, 600);
-        const diff = `${bm.version}`;
-        ctx.fillText(fitText(ctx, diff, 620), PAD, 182);
+        const diff = fitText(ctx, `${bm.version}`, 620);
+        ctx.fillText(diff, PAD, 182);
         const dw = ctx.measureText(diff).width;
         ctx.fillStyle = starColour(bm.difficulty_rating);
         ctx.beginPath(); ctx.arc(PAD + dw + 26, 172, 8, 0, Math.PI * 2); ctx.fill();
@@ -1200,31 +1194,6 @@
         return canvas;
       }
     
-      async function saveImage(s, f, button) {
-        const label = button.textContent;
-        button.disabled = true;
-        button.textContent = 'Saving…';
-        try {
-          const canvas = await makeImage(s, f);
-          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-          if (!blob) throw new Error('could not encode the image');
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `${s.user.username} - ${s.beatmapset.title} [${s.beatmap.version}].png`.replace(/[\\/:*?"<>|]/g, '_');
-          document.body.append(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-          OMP.toast('Saved the score image');
-        } catch (e) {
-          console.error('[osu! minimal] score image', e);
-          OMP.toast('Could not save the image');
-        } finally {
-          button.disabled = false;
-          button.textContent = label;
-        }
-      }
-    
       const RANK_CLASS = { SS: 'X', X: 'X', S: 'S', A: 'A', B: 'B', C: 'C', D: 'D' };
       const SILVER_MODS = '.score-player__mods .mod__icon--HD, .score-player__mods .mod__icon--FL, .score-player__mods .mod__icon--FI';
     
@@ -1291,14 +1260,14 @@
           if (!blob) throw new Error('could not encode the image');
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
-          a.download = `${s.user.username} - ${s.beatmapset.title} [${s.beatmap.version}].png`.replace(/[\\/:*?"<>|]/g, '_');
+          a.download = `${(s.user && s.user.username) || 'unknown'} - ${s.beatmapset.title} [${s.beatmap.version}].png`.replace(/[\\/:*?"<>|]/g, '_');
           document.body.append(a);
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(a.href), 10000);
           OMP.toast('Saved the score image');
         } catch (e) {
-          console.error('[osu! minimal] score image', e);
+          console.error('[osu! maid] score image', e);
           OMP.toast('Could not save the image');
         } finally {
           button.disabled = false;
@@ -1361,8 +1330,8 @@
         if (c.scoreLayout) { grade(); playedLine(); tagStats(); } else removeLayoutBits();
         buttons(c.scoreImage);
       }
-      const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } }); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -1377,7 +1346,8 @@
           const node = [...el.childNodes].find((n) => n.nodeType === 3);
           if (!node) return;
           if (el.dataset.ompPp === undefined) el.dataset.ompPp = node.textContent;
-          const exact = Number(el.title.replace(/,/g, ''));
+          const raw = el.title.replace(/,/g, '').trim();
+          const exact = raw ? Number(raw) : NaN;
           const want = on && Number.isFinite(exact) ? exact.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : el.dataset.ompPp;
           if (node.textContent !== want) node.textContent = want;
         });
@@ -1434,8 +1404,8 @@
         status(!!c.statusColour);
         if (c.modTotal) total();
       }
-      const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } }); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -1526,7 +1496,7 @@
         if (query) apply();
       }
       const schedule = () => { if (!queued) { queued = true; setTimeout(decorate, 120); } };
-      new MutationObserver((records) => { if (records.some((r) => !(box && box.contains(r.target)))) schedule(); }).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -1576,7 +1546,7 @@
         document.querySelectorAll('.mod__icon[data-acronym]').forEach((e) => load(e.dataset.acronym));
       }
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -1643,7 +1613,7 @@
       }
     
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-      new MutationObserver(schedule).observe(html, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       window.addEventListener('resize', () => document.querySelectorAll('.omp-medal-switch').forEach((t) => place(t, t.parentElement)));
       OMP.onSettings(schedule);
       schedule();
@@ -1698,6 +1668,7 @@
           metaP = (async () => {
             let text = null;
             for (const base of OMP.modSources) { text = await OMP.text(`${base}mod-stars/meta.json`); if (text) break; }
+            if (!text) { metaP = null; return; }
             try {
               const m = JSON.parse(text);
               if (Array.isArray(m.combos) && m.combos.length) { combos = m.combos; OMP.modCombos = combos; }
@@ -1717,6 +1688,7 @@
         asked.add(key);
         const target = kind === 's' ? stars : pp;
         meta().then(() => cached(`mod-${kind === 's' ? 'stars' : 'pp'}/${n}.json`)).then((text) => {
+          if (text === null) { asked.delete(key); return; }
           try { Object.entries(JSON.parse(text)).forEach(([k, v]) => target.set(k, v)); } catch { /* no data for this range */ }
           loaded.add(key);
           schedule();
@@ -1725,7 +1697,7 @@
     
       // ---- the numbers ----
       const num1 = (v) => String(Math.round(v * 10) / 10);
-      const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+      const mmss = (s) => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
       const arAt = (ar, rate) => {
         const ms = (ar > 5 ? 1200 - 150 * (ar - 5) : 1800 - 120 * ar) / rate;
         return ms > 1200 ? (1800 - ms) / 120 : 5 + (1200 - ms) / 150;
@@ -1936,7 +1908,7 @@
       }
     
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       window.addEventListener('hashchange', () => { hoverId = null; OMP.emitHover(); schedule(); });
       const hoverAt = (id) => { if (id !== hoverId) { hoverId = id; OMP.emitHover(); schedule(); } };
       document.addEventListener('mouseover', (e) => {
@@ -2027,7 +1999,7 @@
       }
     
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       window.addEventListener('hashchange', schedule);
       OMP.onSettings(schedule);
       OMP.onHover(schedule);
@@ -2095,7 +2067,7 @@
       }
     
       const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();
@@ -2207,11 +2179,16 @@
         html.classList.toggle('omp-nobpmicon', !c.listBpmIcon);
         if (!isListing() && !isProfile()) return;
     
-        let missing = false;
-        document.querySelectorAll('.beatmapset-panel').forEach((card) => {
+        const cards = [...document.querySelectorAll('.beatmapset-panel')];
+        const hsls = cards.map((card) => {
+          if (card.style.getPropertyValue('--omp-status')) return '';
           const badge = card.querySelector('.beatmapset-status--panel');
-          const hsl = badge && getComputedStyle(badge).getPropertyValue('--bg-hsl').trim();
-          if (hsl && card.style.getPropertyValue('--omp-status') !== hsl) card.style.setProperty('--omp-status', hsl);
+          return badge ? getComputedStyle(badge).getPropertyValue('--bg-hsl').trim() : '';
+        });
+    
+        let missing = false;
+        cards.forEach((card, idx) => {
+          if (hsls[idx]) card.style.setProperty('--omp-status', hsls[idx]);
     
           const row = card.querySelector('.beatmapset-panel__info-row--stats');
           const id = Number(((card.querySelector('.beatmapset-panel__main-link') || {}).href || '').match(/beatmapsets\/(\d+)/)?.[1]);
@@ -2236,7 +2213,7 @@
       function schedule() {
         if (queued) return;
         queued = true;
-        queueMicrotask(() => { queued = false; try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } });
+        queueMicrotask(() => { queued = false; try { decorate(); } catch (e) { console.error('[osu! maid]', e); } });
       }
     
       const MODE_KEY = 'omp-listing-mode';
@@ -2268,16 +2245,17 @@
         if (url) a.href = url.href;
       }, true);
     
-      let lastUrl = '';
-      setInterval(() => {
-        if (location.href === lastUrl) return;
-        lastUrl = location.href;
-        saveMode();
+      let lastUrl = location.href;
+      const onDom = () => {
+        if (location.href !== lastUrl) {
+          lastUrl = location.href;
+          saveMode();
+        }
         schedule();
-      }, 400);
-      window.addEventListener('popstate', () => { saveMode(); schedule(); });
+      };
+      window.addEventListener('popstate', onDom);
     
-      new MutationObserver(schedule).observe(html, { childList: true, subtree: true });
+      OMP.onDom(onDom);
       OMP.onSettings(() => { saveMode(); schedule(); });
       window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'userPreferences') schedule(); });
       if (isListing()) seed();
@@ -2290,6 +2268,7 @@
 
       const SOURCE = 'https://old.ppy.sh/';
       const STALE = 5 * 60 * 1000;
+      const RETRY = 15 * 1000;
       let maps = null;
       let failed = false;
       let fetched = 0;
@@ -2312,7 +2291,7 @@
           const cut = name.indexOf(' - ');
           return {
             id,
-            plays: row.cells[0].textContent.trim(),
+            plays: row.cells[0] ? row.cells[0].textContent.trim() : '',
             artist: cut > 0 ? name.slice(0, cut) : '',
             title: cut > 0 ? name.slice(cut + 3) : name,
             creator: creator ? creator.textContent.trim() : '',
@@ -2322,7 +2301,7 @@
       }
 
       function load() {
-        if (pending || Date.now() - fetched < STALE) return;
+        if (pending || Date.now() - fetched < (failed ? RETRY : STALE)) return;
         pending = true;
         getPage().then((text) => {
           const list = text ? parse(text) : [];
@@ -2392,7 +2371,7 @@
         const b = e.target.closest && e.target.closest('[data-home-list]');
         if (b) OMP.set({ homeList: b.dataset.homeList });
       });
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+      OMP.onDom(schedule);
       OMP.onSettings(schedule);
       schedule();
     })();

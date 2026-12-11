@@ -42,7 +42,7 @@
     document.querySelectorAll('.mod__icon[data-acronym]').forEach((e) => load(e.dataset.acronym));
   }
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

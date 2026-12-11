@@ -7,7 +7,8 @@
       const node = [...el.childNodes].find((n) => n.nodeType === 3);
       if (!node) return;
       if (el.dataset.ompPp === undefined) el.dataset.ompPp = node.textContent;
-      const exact = Number(el.title.replace(/,/g, ''));
+      const raw = el.title.replace(/,/g, '').trim();
+      const exact = raw ? Number(raw) : NaN;
       const want = on && Number.isFinite(exact) ? exact.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : el.dataset.ompPp;
       if (node.textContent !== want) node.textContent = want;
     });
@@ -64,8 +65,8 @@
     status(!!c.statusColour);
     if (c.modTotal) total();
   }
-  const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } }); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

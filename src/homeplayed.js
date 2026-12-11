@@ -4,6 +4,7 @@
 
   const SOURCE = 'https://old.ppy.sh/';
   const STALE = 5 * 60 * 1000;
+  const RETRY = 15 * 1000;
   let maps = null;
   let failed = false;
   let fetched = 0;
@@ -26,7 +27,7 @@
       const cut = name.indexOf(' - ');
       return {
         id,
-        plays: row.cells[0].textContent.trim(),
+        plays: row.cells[0] ? row.cells[0].textContent.trim() : '',
         artist: cut > 0 ? name.slice(0, cut) : '',
         title: cut > 0 ? name.slice(cut + 3) : name,
         creator: creator ? creator.textContent.trim() : '',
@@ -36,7 +37,7 @@
   }
 
   function load() {
-    if (pending || Date.now() - fetched < STALE) return;
+    if (pending || Date.now() - fetched < (failed ? RETRY : STALE)) return;
     pending = true;
     getPage().then((text) => {
       const list = text ? parse(text) : [];
@@ -106,7 +107,7 @@
     const b = e.target.closest && e.target.closest('[data-home-list]');
     if (b) OMP.set({ homeList: b.dataset.homeList });
   });
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

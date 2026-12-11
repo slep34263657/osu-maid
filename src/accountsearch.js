@@ -83,7 +83,7 @@
     if (query) apply();
   }
   const schedule = () => { if (!queued) { queued = true; setTimeout(decorate, 120); } };
-  new MutationObserver((records) => { if (records.some((r) => !(box && box.contains(r.target)))) schedule(); }).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

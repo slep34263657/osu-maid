@@ -76,7 +76,7 @@
   }
 
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   window.addEventListener('hashchange', schedule);
   OMP.onSettings(schedule);
   OMP.onHover(schedule);

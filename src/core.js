@@ -8,23 +8,7 @@
 
   OMP.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   OMP.num = (n) => (n == null ? '-' : Number(n).toLocaleString('en-US'));
-  OMP.dur = (s) => {
-    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    return d ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
-  };
-  OMP.ago = (iso) => {
-    const s = (Date.now() - new Date(iso).getTime()) / 1000;
-    for (const [n, l] of [[31536000, 'y'], [2592000, 'mo'], [86400, 'd'], [3600, 'h'], [60, 'm']]) {
-      if (s >= n) return `${Math.floor(s / n)}${l} ago`;
-    }
-    return 'now';
-  };
   OMP.fmtDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  OMP.flag = (code) => {
-    if (!/^[A-Za-z]{2}$/.test(code || '')) return '';
-    const name = [...code.toUpperCase()].map((c) => (0x1f1e6 + c.charCodeAt(0) - 65).toString(16)).join('-');
-    return `<img class="omp-flag" src="/assets/images/flags/${name}.svg" alt="${esc(code)}" title="${esc(code)}" loading="lazy">`;
-  };
   OMP.gradeLabel = (r) => ({ X: 'SS', XH: 'SS', SH: 'S' }[r] || r);
 
   const scale = (stops) => (r) => {
@@ -53,27 +37,21 @@
     mania: [['max', 'perfect'], ['300', 'great'], ['200', 'good'], ['100', 'ok'], ['50', 'meh'], ['miss', 'miss']],
   };
 
-  OMP.clean = (markup) => {
-    const t = document.createElement('template');
-    t.innerHTML = markup;
-    t.content.querySelectorAll('script,style,iframe,object,embed,link,meta').forEach((n) => n.remove());
-    t.content.querySelectorAll('*').forEach((n) => {
-      for (const a of [...n.attributes]) {
-        if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
-      }
-    });
-    return t.innerHTML;
-  };
-
-  OMP.getJSON = async (url) => {
-    const r = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-    if (!r.ok) throw new Error(r.status);
-    return r.json();
-  };
-
   const searchHandlers = [];
   OMP.onSearch = (fn) => { searchHandlers.push(fn); };
-  OMP.emitSearch = (sets) => searchHandlers.forEach((fn) => { try { fn(sets); } catch (e) { console.error('[osu! minimal]', e); } });
+  OMP.emitSearch = (sets) => searchHandlers.forEach((fn) => { try { fn(sets); } catch (e) { console.error('[osu! maid]', e); } });
+
+  const domHandlers = [];
+  let domQueued = false;
+  OMP.onDom = (fn) => { domHandlers.push(fn); };
+  const flushDom = () => {
+    if (domQueued) return;
+    domQueued = true;
+    queueMicrotask(() => {
+      domQueued = false;
+      for (const fn of domHandlers) { try { fn(); } catch (e) { console.error('[osu! maid]', e); } }
+    });
+  };
 
   OMP.toast = (text) => {
     document.getElementById('omp-toast')?.remove();
@@ -83,7 +61,6 @@
     document.documentElement.append(t);
     setTimeout(() => t.remove(), 4500);
   };
-  OMP.fail = (box, msg = 'Unavailable') => { box.innerHTML = `<div class="omp-empty">${msg}</div>`; };
 
   const CFG = globalThis.OMP_CONFIG;
   const KEY = CFG.storageKey;
@@ -204,7 +181,7 @@
     applyScale(settings.scale);
     applyTheme();
     if (!prev || prev.enabled !== settings.enabled || prev.modView !== settings.modView || prev.modCombo !== settings.modCombo) renderTools();
-    listeners.forEach((fn) => { try { fn(settings); } catch (e) { console.error('[osu! minimal]', e); } });
+    listeners.forEach((fn) => { try { fn(settings); } catch (e) { console.error('[osu! maid]', e); } });
   }
 
   const persist = () => store.set(settings);
@@ -361,6 +338,7 @@
   function closeMenu() { if (menuEl) menuEl.hidden = true; setGear(false); }
   function onGear(e) {
     e.stopPropagation();
+    document.getElementById('omp-combos')?.remove();
     const m = ensureMenu();
     if (!m.hidden) { closeMenu(); return; }
     buildMenu();
@@ -373,6 +351,7 @@
 
   function openCombos(e) {
     e.stopPropagation();
+    closeMenu();
     const old = document.getElementById('omp-combos');
     if (old) { old.remove(); return; }
     const box = document.createElement('div');
@@ -419,12 +398,21 @@
     applyTheme();
     watchStorage();
     const ensure = () => {
-      if ((document.querySelector('.nav2-header .nav2') || /^\/docs/.test(location.pathname)) && !document.getElementById('omp-tools')) renderTools();
-      const nav = document.querySelector('.nav2-header');
-      if (nav && nav !== navEl) syncNav();
+      const nav = document.querySelector('.nav2-header .nav2');
+      const floating = !nav && /^\/docs/.test(location.pathname);
+      const existing = document.getElementById('omp-tools');
+      if (nav || floating) {
+        const wrongPlace = existing && (floating ? !existing.classList.contains('omp-tools-fixed') : existing.parentElement !== nav);
+        if (!existing || wrongPlace) renderTools();
+      } else if (existing) {
+        existing.remove();
+      }
+      const header = document.querySelector('.nav2-header');
+      if (header && header !== navEl) syncNav();
     };
-    document.addEventListener('DOMContentLoaded', ensure);
-    new MutationObserver(ensure).observe(html, { childList: true, subtree: true });
+    OMP.onDom(ensure);
+    document.addEventListener('DOMContentLoaded', flushDom);
+    new MutationObserver(flushDom).observe(html, { childList: true, subtree: true });
     ensure();
   };
 })();

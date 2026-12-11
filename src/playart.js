@@ -15,6 +15,6 @@
   }
 
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   schedule();
 })();

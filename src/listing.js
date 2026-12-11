@@ -104,11 +104,16 @@
     html.classList.toggle('omp-nobpmicon', !c.listBpmIcon);
     if (!isListing() && !isProfile()) return;
 
-    let missing = false;
-    document.querySelectorAll('.beatmapset-panel').forEach((card) => {
+    const cards = [...document.querySelectorAll('.beatmapset-panel')];
+    const hsls = cards.map((card) => {
+      if (card.style.getPropertyValue('--omp-status')) return '';
       const badge = card.querySelector('.beatmapset-status--panel');
-      const hsl = badge && getComputedStyle(badge).getPropertyValue('--bg-hsl').trim();
-      if (hsl && card.style.getPropertyValue('--omp-status') !== hsl) card.style.setProperty('--omp-status', hsl);
+      return badge ? getComputedStyle(badge).getPropertyValue('--bg-hsl').trim() : '';
+    });
+
+    let missing = false;
+    cards.forEach((card, idx) => {
+      if (hsls[idx]) card.style.setProperty('--omp-status', hsls[idx]);
 
       const row = card.querySelector('.beatmapset-panel__info-row--stats');
       const id = Number(((card.querySelector('.beatmapset-panel__main-link') || {}).href || '').match(/beatmapsets\/(\d+)/)?.[1]);
@@ -133,7 +138,7 @@
   function schedule() {
     if (queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } });
+    queueMicrotask(() => { queued = false; try { decorate(); } catch (e) { console.error('[osu! maid]', e); } });
   }
 
   const MODE_KEY = 'omp-listing-mode';
@@ -165,16 +170,17 @@
     if (url) a.href = url.href;
   }, true);
 
-  let lastUrl = '';
-  setInterval(() => {
-    if (location.href === lastUrl) return;
-    lastUrl = location.href;
-    saveMode();
+  let lastUrl = location.href;
+  const onDom = () => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      saveMode();
+    }
     schedule();
-  }, 400);
-  window.addEventListener('popstate', () => { saveMode(); schedule(); });
+  };
+  window.addEventListener('popstate', onDom);
 
-  new MutationObserver(schedule).observe(html, { childList: true, subtree: true });
+  OMP.onDom(onDom);
   OMP.onSettings(() => { saveMode(); schedule(); });
   window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'userPreferences') schedule(); });
   if (isListing()) seed();

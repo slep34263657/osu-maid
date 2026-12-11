@@ -177,8 +177,8 @@ https://osu.ppy.sh/beatmapsets/${bs.id}${hash ? hash[0] : ''}`, 'map info');
     if (active) downloads(c.compactDl); else html.classList.remove('omp-compact-dl');
   }
 
-  const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! minimal]', e); } }); } };
-  new MutationObserver(schedule).observe(html, { childList: true, subtree: true });
+  const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();

@@ -46,6 +46,7 @@
       metaP = (async () => {
         let text = null;
         for (const base of OMP.modSources) { text = await OMP.text(`${base}mod-stars/meta.json`); if (text) break; }
+        if (!text) { metaP = null; return; }
         try {
           const m = JSON.parse(text);
           if (Array.isArray(m.combos) && m.combos.length) { combos = m.combos; OMP.modCombos = combos; }
@@ -65,6 +66,7 @@
     asked.add(key);
     const target = kind === 's' ? stars : pp;
     meta().then(() => cached(`mod-${kind === 's' ? 'stars' : 'pp'}/${n}.json`)).then((text) => {
+      if (text === null) { asked.delete(key); return; }
       try { Object.entries(JSON.parse(text)).forEach(([k, v]) => target.set(k, v)); } catch { /* no data for this range */ }
       loaded.add(key);
       schedule();
@@ -73,7 +75,7 @@
 
   // ---- the numbers ----
   const num1 = (v) => String(Math.round(v * 10) / 10);
-  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  const mmss = (s) => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const arAt = (ar, rate) => {
     const ms = (ar > 5 ? 1200 - 150 * (ar - 5) : 1800 - 120 * ar) / rate;
     return ms > 1200 ? (1800 - ms) / 120 : 5 + (1200 - ms) / 150;
@@ -284,7 +286,7 @@
   }
 
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { try { decorate(); } catch (e) { console.error('[osu! maid]', e); } }); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   window.addEventListener('hashchange', () => { hoverId = null; OMP.emitHover(); schedule(); });
   const hoverAt = (id) => { if (id !== hoverId) { hoverId = id; OMP.emitHover(); schedule(); } };
   document.addEventListener('mouseover', (e) => {

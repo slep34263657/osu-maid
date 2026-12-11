@@ -101,21 +101,24 @@
   window.addEventListener('resize', place);
 
   let queued = false;
+  const clear = () => document.querySelectorAll('.omp-site-lb').forEach((e) => e.remove());
   function decorate() {
     queued = false;
-    if (!OMP.settings().lazerboard) { document.querySelectorAll('.omp-site-lb').forEach((e) => e.remove()); return; }
+    if (!OMP.settings().lazerboard) { clear(); return; }
     const bar = document.querySelector('.profile-detail-bar');
     const active = document.querySelector('.game-mode-link--active');
-    if (!bar || !active || !/^\/users\//.test(location.pathname)) return;
+    if (!bar || !active || !/^\/users\//.test(location.pathname)) { clear(); return; }
     const mode = MODES[active.getAttribute('data-mode')];
     const user = OMP.siteUserId();
-    if (!user || mode === undefined) return;
+    if (!user || mode === undefined) { clear(); return; }
     const tag = `${user}:${mode}`;
     const mine = document.querySelector('.omp-site-lb');
     if (mine && mine.dataset.for === tag) { place(); return; }
     if (mine) mine.remove();
     OMP.lazerboard(user, mode).then((data) => {
-      if (!data || document.querySelector('.omp-site-lb')) return;
+      if (!data || !OMP.settings().lazerboard || !bar.isConnected || document.querySelector('.omp-site-lb')) return;
+      const nowActive = document.querySelector('.game-mode-link--active');
+      if (!nowActive || MODES[nowActive.getAttribute('data-mode')] !== mode || OMP.siteUserId() !== user) return;
       const box = document.createElement('div');
       box.className = 'omp-site-lb';
       box.dataset.for = tag;
@@ -125,7 +128,7 @@
     });
   }
   const schedule = () => { if (!queued) { queued = true; queueMicrotask(decorate); } };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  OMP.onDom(schedule);
   OMP.onSettings(schedule);
   schedule();
 })();
